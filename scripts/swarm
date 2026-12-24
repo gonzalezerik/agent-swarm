@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# List the tmux sessions on the always-on machine, or attach to one.
+#   SWARM_HOST=user@host swarm [name]
+set -euo pipefail
+: "${SWARM_HOST:?set SWARM_HOST to user@host}"
+[[ $# -le 1 ]] || { echo 'usage: swarm [name]' >&2; exit 2; }
+if [[ $# -eq 0 ]]; then
+  exec ssh -o ConnectTimeout=10 "$SWARM_HOST" tmux list-sessions
+fi
+[[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'swarm: use letters, digits, - and _' >&2; exit 2; }
+if command -v mosh >/dev/null 2>&1; then
+  exec mosh "$SWARM_HOST" -- tmux new-session -A -s "$1"
+fi
+echo 'swarm: no mosh here; a network change will drop the connection (the session keeps running)' >&2
+exec ssh -t "$SWARM_HOST" tmux new-session -A -s "$1"
