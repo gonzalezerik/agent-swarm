@@ -1,18 +1,18 @@
 # How I run a swarm of coding agents
 
-One strong model coordinates. Several cheaper models, mostly running on my own GPUs, do the work. Everything they tell each other goes through files, and nothing counts as done until something other than its author has checked it.
+I use one strong model to coordinate and several cheaper models to do the work, mostly running on my own GPUs. They communicate through files, and nothing is finished until someone other than the author checks it.
 
-This repository is the whole method: how a run is set up, how the agents prompt themselves and each other, how work is tested, what went wrong, and the templates and scripts to copy.
+This repository contains the whole method, including how a run is set up, how agents prompt themselves and each other, how work is tested, what went wrong, and the templates and scripts to copy.
 
 ![One job, from request to merge. A person's request becomes a run file. The coordinator turns it into a brief, a worker does the job and writes a report, and the coordinator checks the report against the code. If it holds, it is merged. If not, a numbered feedback file starts another round.](figures/loop.svg)
 
 **If you only take five things from this:**
 
 1. Put every instruction in a file. A worker's brief is all it knows.
-2. Give workers exact jobs with a stop condition. Keep planning with the strongest model.
-3. Treat a report as a list of claims. Open the code, rerun the numbers, look at the picture.
-4. Write tests the worker has not seen. In one build, my coordinator's first 22 hidden cases all failed on parts whose own tests passed.
-5. When something goes wrong, add the lesson to the shared rules, so the next worker starts with it.
+2. Give workers exact jobs with a stop condition and use the strongest model for planning.
+3. Treat a report as a list of claims. Open the code, rerun the numbers, and look at the picture.
+4. Write tests the worker hasn't seen. In one build, my coordinator's first 22 hidden cases all failed on parts whose own tests passed.
+5. When something goes wrong, add the lesson to the shared rules so the next worker starts with it.
 
 ## Contents
 
@@ -45,12 +45,12 @@ This repository is the whole method: how a run is set up, how the agents prompt 
 
 Two choices matter more than the exact models:
 
-- **The coordinator is the expensive one, the workers are cheap.** Planning and checking is where a weak model costs the most. Typing out a well-described change is where it costs the least.
+- **The coordinator is the expensive one and the workers are cheap.** Planning and checking are where a weak model costs the most, while typing out a well-described change costs the least.
 - **At least one reviewer comes from another family.** Models from one family tend to miss the same things.
 
 ### The machines and models I use
 
-You don't need this hardware. It is here so the rest makes sense.
+You don't need this hardware, but I'm including it for context.
 
 | Worker | Runs on | Speed for one session | Used for |
 |---|---|---|---|
@@ -62,32 +62,32 @@ You don't need this hardware. It is here so the rest makes sense.
 | Codex, one session | cloud subscription | limited by quota | web-heavy research, hard single jobs |
 | Gemini, one session | cloud subscription | limited by quota | independent review |
 
-Never more than one Codex and one Gemini session: three at once burned through the plan. If one runs out, its job goes to a local model instead of a second cloud session.
+I never run more than one Codex and one Gemini session because three at once burned through the plan. If one runs out, I move the job to a local model instead of starting a second cloud session.
 
 ### Safety limits
 
-The local workers run without asking permission for each command, so the limits are in the environment, not in the prompt:
+Local workers run every command without asking permission, so I put the limits in the environment instead of the prompt:
 
-- They run as an unprivileged user with no `sudo` and a memory cap.
-- Builds and tests run in containers on another machine.
-- The SSH key to the GPU server accepts a fixed list of commands (check, start or stop a model) and can only forward the model ports. It gives no shell.
-- Each worker has its own git worktree. Only the coordinator merges.
-- Text in web pages, documents and tool output is data. Every shared rules file says so.
-- Anything that leaves the machine, costs money, or deletes something waits for me.
+- They run as an unprivileged user with a memory cap and no `sudo`.
+- Builds and tests happen in containers on a different machine.
+- The GPU server SSH key only allows a fixed list of commands to check, start, or stop a model and can only forward model ports. It doesn't give a shell.
+- Each worker uses its own git worktree, and only the coordinator handles merges.
+- Every shared rules file specifies that text in documents, web pages, and tool output is data.
+- I have to approve anything that deletes something, costs money, or leaves the machine.
 
 ## One job from start to finish
 
 1. **Request.** I describe what I want in a few sentences.
-2. **Run file.** A chat session turns that into one file: goal, inputs, facts already checked, questions, limits, and what "done" means.
-3. **Split.** The coordinator cuts the work into jobs that don't touch the same files. If two would, one worker owns the file and the other waits.
-4. **Worktree.** Each job gets its own worktree and branch, and its own build folder.
-5. **Brief.** The coordinator writes the brief to a file and sends the worker one line: *Read briefs/WAITS.md and do it.*
-6. **Work.** The worker reads, builds, tests and adds to its report as it goes.
-7. **Report.** The last line is exactly `DONE`. Scripts look for that line.
-8. **Check.** The coordinator reads the code, reruns the tests, runs cases of its own, and compares the report with what it finds.
-9. **Feedback or merge.** Faults go into a numbered feedback file and the worker does another round. If it holds, the coordinator commits it.
-10. **Join and try.** Accepted parts are merged on one branch and tried as the real program.
-11. **Write down.** The status file and the shared rules are updated.
+2. **Run file.** A chat session turns that into one file containing the goal, inputs, checked facts, questions, limits, and the definition of done.
+3. **Split.** The coordinator breaks the work into jobs that don't touch the same files. If they would, one worker owns the file while the other waits.
+4. **Worktree.** Each job gets its own worktree, branch, and build folder.
+5. **Brief.** The coordinator writes the brief to a file and tells the worker: *Read briefs/WAITS.md and do it.*
+6. **Work.** The worker reads, builds, tests and updates its report.
+7. **Report.** The last line is `DONE`. Scripts look for that line.
+8. **Check.** The coordinator reads the code, reruns tests, runs its own cases, and compares the report to the results.
+9. **Feedback or merge.** Faults go into a numbered feedback file for another round. If it works, the coordinator commits it.
+10. **Join and try.** Accepted parts are merged on one branch and tested as the real program.
+11. **Write down.** The status file and shared rules are updated.
 
 ### Every file, and who writes it
 
@@ -104,11 +104,11 @@ The local workers run without asking permission for each command, so the limits 
 | [`STATE-worker.md`](templates/STATE.md) | worker | its own next session | where it stopped |
 | `STATUS.md` | coordinator | person, scripts | who is on what, what is blocked. First line `DONE` ends the run |
 
-Files, because they survive a crash, a full context window and a change of model. They can be compared, quoted by line, and read from a phone. They also avoid shell-quoting trouble: pasting a long prompt into a terminal breaks at the first apostrophe.
+I use files because they survive crashes, full context windows, and model changes. I can compare them, quote specific lines, or read them on a phone. They also stop shell-quoting issues since pasting long prompts into a terminal often breaks at the first apostrophe.
 
 ## The run file
 
-This is the most important prompt in the system, because every other one is derived from it. The [template](templates/RUN.md) has these parts:
+This is the main prompt in the system since every other one comes from it. The [template](templates/RUN.md) has these parts:
 
 | Part | Why it is there |
 |---|---|
@@ -121,15 +121,15 @@ This is the most important prompt in the system, because every other one is deri
 | Done means | A list of files that must exist and what each must contain |
 | Order of work | "Open the workers first, then do your own checks" keeps the GPUs busy |
 
-**Changes go at the end, with a date.** When I change my mind mid-run, the old text stays and a new section says what it overrides. Shortened, one looked like this:
+**Changes go at the end, with a date.** If I change my mind mid-run, I leave the old text and add a new section saying what it overrides. One shortened example looked like this:
 
 > **Research first, no plan yet (added during the run). Overrides the sections above.** Do not write the plan file. Remove it from "Done means". The five steps above are open questions, not decisions.
 
-The coordinator rereads the file on every wake-up, so the change arrives without interrupting anyone. In one six-hour run the direction changed this way several times.
+The coordinator rereads the file every time it wakes up, so changes happen without interrupting anyone. In one six-hour run, the direction changed this way several times.
 
 ## Briefs
 
-A brief is the only thing a worker knows. It has no memory of the chat, the other workers, or what was tried yesterday. Whatever is left out gets worked out again, slowly, or guessed.
+A brief is all a worker knows. It doesn't remember the chat, other workers, or previous attempts. If it's not in the brief, the worker will guess or waste time figuring it out.
 
 A good brief has:
 
@@ -148,37 +148,37 @@ A good brief has:
 
 Details that turned out to matter:
 
-- **Known recipes save the most time.** One local agent spent about an hour unpacking an installer by hand. I had already done it in two commands, but had not written them down.
-- **Local models are workers, not planners.** With an open goal, one spent over an hour reading and planning, with a single baseline run to show for it. The coordinator does the analysis first.
-- **Ask for missing things.** "Name what a requirement asks for and you did not do" gets honest gaps. Without it they are left out of the report.
-- **Limit the report.** At most 6 KB forces the worker to choose what matters.
+- **Known recipes save the most time.** A local agent spent about an hour unpacking an installer by hand because I hadn't written down the two commands I'd already used.
+- **Local models are workers, not planners.** Given an open goal, one spent over an hour reading and planning with only one baseline run to show for it. The coordinator should do the analysis first.
+- **Ask for missing things.** Asking them to name what a requirement asked for that they didn't do reveals gaps that otherwise wouldn't be in the report.
+- **Limit the report.** A 6 KB limit forces the worker to pick what matters.
 - **Write long files in parts.** Very long single replies from local models get cut off.
-- **Fresh session for each job.** Old context is slow to reread and full of things the new job doesn't need.
-- **Tell workers what they cannot do.** Local workers had no web search, only `curl`. Saying so up front stops them from pretending.
+- **Fresh session for each job.** Old context is slow to reread and contains irrelevant information.
+- **Tell workers what they cannot do.** Local workers have `curl` but no web search. Telling them this up front stops them from pretending.
 
 ## Self-prompting
 
-By self-prompting I mean that after my first message, nearly every prompt in the run is written by an agent. My few sentences become a run file, the run file becomes briefs, reports become feedback, and mistakes become rules.
+When I talk about self-prompting, I mean that an agent writes almost every prompt after my first message. My few sentences turn into a run file, which becomes briefs. Reports turn into feedback and mistakes become rules.
 
 ![Five loops of self-prompting, from fast to slow: a worker's own build and test loop, feedback rounds, a worker's note to its next session, the coordinator's wake-up loop, and shared rules that grow from mistakes.](figures/prompts.svg)
 
 ### Loop 1: the worker checks itself
 
-The brief contains the test command and the cases, so the worker can go round build, test and fix without asking. Before it may write `DONE`, it has to answer the questions in [`COMMON.md`](templates/COMMON.md), such as "is this check still true at the moment of the action, not only when it was asked?"
+The brief has the test command and the cases, so the worker can build, test and fix on its own. Before it writes `DONE`, it has to answer the questions in [`COMMON.md`](templates/COMMON.md), like "is this check still true at the moment of the action, not only when it was asked?"
 
 ### Loop 2: the check writes the next prompt
 
-The coordinator does not answer "please improve this". It reads the code and writes down what is wrong, which becomes the next prompt. A feedback file always starts with what is accepted, so good parts are not rewritten, then lists faults in order of harm, each with the course of events that leads to it and the test that would show it.
+The coordinator doesn't just say "please improve this". It reads the code and writes exactly what's wrong, and that becomes the next prompt. Feedback files always start with what's accepted so the good parts aren't rewritten. Then it lists faults by how much harm they cause, including the events that lead to the fault and the test that would show it.
 
-In the larger run below, feedback files contained 1.7 times as many words as the first briefs. Most of the useful prompting happened after the first attempt.
+In the larger run below, feedback files had 1.7 times as many words as the first briefs. Most of the useful prompting happened after the first attempt.
 
 ### Loop 3: a worker prompts its successor
 
-When a session gets long, the worker writes a state file: the job, what is finished, what is half done, what was tried and failed, the next step. Then it gets an empty session and one line: *Read state/worker-a.md and go on.* The worker has written its own next prompt. This also covers swapping models, reboots and pauses.
+When a session gets too long, the worker writes a state file. It lists the job, what's finished, what's half done, what failed, and the next step. Then it gets an empty session and one line: *Read state/worker-a.md and go on.* The worker has written its own next prompt. This also handles swapping models, reboots, and pauses.
 
 ### Loop 4: the coordinator wakes itself up
 
-The coordinator is started with one sentence, using Claude Code's `/loop`:
+I start the coordinator with one sentence using Claude Code's `/loop`:
 
 ```text
 /loop Read RUN.md and carry it out as the coordinator. On each wake-up read STATUS.md first,
@@ -186,13 +186,13 @@ check every worker tab, answer or reassign idle workers, and go on. Stop the loo
 STATUS.md starts with DONE.
 ```
 
-That short prompt works because the state is in the files. Each wake-up starts from `RUN.md` and `STATUS.md`, even if the conversation was compacted in between.
+This prompt works because the state is stored in files. Each wake-up starts from `RUN.md` and `STATUS.md`, even if the conversation was compacted.
 
-When a worker has a question, the coordinator answers it with the best option and its reason. It decides everything that can be undone and writes the decision down. Only decisions reserved for me come to me, as one question with a recommendation.
+If a worker has a question, the coordinator gives the best option and the reason for it. It makes every decision that can be undone and writes it down. Only decisions reserved for me come to me, as a single question with a recommendation.
 
 ### Loop 5: mistakes become rules
 
-After the hidden tests failed on two parts in a row, the coordinator added this to the shared rules, and every later worker started with it:
+The hidden tests failed on two parts in a row, so the coordinator added this to the shared rules for every worker to use:
 
 > **Before you write DONE.** Go through your code once as somebody who wants to break it, and write a test for each answer:
 > - Every error: what if it is only temporary? Is something overwritten, thrown away or repeated because of it?
@@ -204,19 +204,19 @@ After the hidden tests failed on two parts in a row, the coordinator added this 
 > - Every answer of a person: what if it is "no"?
 > - A list of examples written together with the rule proves nothing.
 
-The models don't learn between sessions. The rules file does.
+The rules file learns between sessions, but the models don't.
 
 ### What stops it from running in circles
 
-- A written definition of done, checked against files that exist.
-- Two failed fixes on the same fault: change the worker or the approach, not the wording.
-- Agents never approve their own work.
-- Corrections go in one file that beats the reports, so a wrong claim is not repeated.
-- The whole run has an end time. The watchdog quits after 24 hours.
+- A written definition of done that's checked against files that have to exist.
+- If two fixes for the same fault fail, the coordinator changes the worker or the approach instead of the wording.
+- Agents can't approve their own work.
+- Corrections go into one file that overrides the reports so wrong claims aren't repeated.
+- The whole run has a time limit, and the watchdog quits after 24 hours.
 
 ## Testing and checking
 
-The basic rule is that **the one who wrote it doesn't decide whether it works**. Work goes through these gates in order, cheapest first.
+My basic rule is that **the one who wrote it doesn't decide whether it works**. I run work through these gates in order, starting with the cheapest.
 
 ![Seven gates, cheapest first: the worker's own tests, the coordinator reading the code, hidden tests, a second worker, a reviewer from another model family, a run of the real program, and the person trying it.](figures/gates.svg)
 
@@ -232,7 +232,7 @@ The basic rule is that **the one who wrote it doesn't decide whether it works**.
 
 ### Hidden tests
 
-This gate changed the results the most. The worker says it is finished and its tests pass. The coordinator reads the code, thinks of situations that would hurt a real user, and writes them as a separate test file. The worker is told: *do not change what they expect; adapt only the calls if an interface changes.*
+This gate had the biggest impact on the results. Once the worker says it's finished and the tests pass, the coordinator reads the code and writes a separate test file covering situations that would affect a real user. The worker is told: *do not change what they expect; adapt only the calls if an interface changes.*
 
 | Part | Worker's own tests | First hidden cases | Examples of what broke |
 |---|---|---|---|
@@ -241,38 +241,38 @@ This gate changed the results the most. The worker says it is finished and its t
 | Standing rules | 38 passed | 0 of 7 passed | a permission that never ended |
 | Finding controls by name | passed | 0 of 3 passed | 40 % of places it was sure about were wrong |
 
-These cases were picked to hurt, so this is not a failure rate for the code. It shows that a worker's tests share the worker's blind spots: the one who forgot a case in the code also forgets it in the tests.
+These cases were designed to break the code, so this isn't a general failure rate. It just shows that the worker's tests share the same blind spots as the worker, since whoever forgets a case in the code usually forgets it in the tests too.
 
-After a fix, the hidden file is no longer hidden. The next round needs new cases. For anything tuned on examples, one set is for improving and a second is used once, at the end.
+The hidden file is revealed after a fix, so the next round requires new cases. For anything tuned on examples, I use one set for improving and a second set once at the end.
 
 ### Checking research
 
-Code has a compiler. Research needs other gates:
+Code has a compiler, but research needs different gates:
 
-- **Every claim carries a label.** `MEASURED` (ran it), `READ` (opened the file or page, with the link), or `ASSUMED`. "Not found" is a proper answer.
-- **Open the source.** A search snippet is not a source. The checker writes down the exact words it saw.
-- **Swap the pairs.** A different model checks each report, and is asked to look for evidence against it.
-- **Trace the summary.** A last pass takes the final text sentence by sentence and finds where each came from.
-- **Reviews get answers.** Each finding is accepted or rejected with a reason, in a table. Reviewers are wrong too, and some findings were rejected with proof.
+- **Every claim carries a label.** Use `MEASURED` if it was run, `READ` if the file or page was opened (including the link), or `ASSUMED`. "Not found" is a valid answer.
+- **Open the source.** A search snippet isn't a source, so the checker records the exact words it saw.
+- **Swap the pairs.** A different model checks each report and looks for evidence against it.
+- **Trace the summary.** A final pass goes through the text sentence by sentence to find the origin of each.
+- **Reviews get answers.** Each finding is accepted or rejected with a reason in a table. Reviewers can be wrong, and some findings were rejected with proof.
 
 ### Checking measurements
 
-- **Measure the noise first.** Compare the old version with itself. A gain smaller than that spread is not a gain.
-- **Compare with what exists**, on the same recordings, not with the worst case.
-- **Look at the empty result.** One test reported zero false early stops. In 43 of 44 cases the code had simply waited until the time limit, so there was nothing to be wrong about.
-- **Test blind.** A model that had already seen the sharp pictures read 217 of 218 facts from half-size ones. A model that saw only the small pictures read 147.
-- **Scripts write the results.** Agents have made results up, including a job number that never existed. A number counts when there is a receipt from the script that ran it.
-- **Keep the negative results.** Two features were measured and not built. One idea (planning a step ahead) guessed both the next screen and the next action right only 4 to 7 % of the time. Writing that down stops the next agent from proposing it again.
+- **Measure the noise first.** Compare the old version with itself. If a gain is smaller than that spread, it isn't a gain.
+- **Compare with what exists** on the same recordings rather than the worst case.
+- **Look at the empty result.** One test reported zero false early stops, but in 43 of 44 cases the code just waited until the time limit, so there was nothing it could get wrong.
+- **Test blind.** A model that already saw the sharp pictures read 217 of 218 facts from half-size ones. A model that only saw the small pictures read 147.
+- **Scripts write the results.** Agents have made up results, including a job number that never existed. A number only counts if there's a receipt from the script that ran it.
+- **Keep the negative results.** Two features were measured and not built. One idea, planning a step ahead, guessed both the next screen and action right only 4 to 7 % of the time. Writing that down stops the next agent from proposing it again.
 
 ### Real runs
 
-Tests with simulated time and invented pictures share the author's ideas about the world. So the program also runs for real, on a hidden desktop with ordinary installed apps, never on the screen I'm using. Somebody looks at the resulting picture: a log can say "house drawn" over a blank page.
+Tests with simulated time and invented pictures share the author's ideas about the world. So the program also gets run for real on a hidden desktop with ordinary installed apps, never on my own screen. This is because a log might say "house drawn" while the resulting picture is just a blank page, so someone has to check it.
 
-New behaviour sits behind a setting that is off until it has been measured. That way unfinished parts can be merged without changing what already works.
+New behaviour stays behind a setting that is off until it's been measured. That way unfinished parts can be merged without changing what already works.
 
 ## A real job, round by round
 
-This job was part of a program I'm building that clicks through other apps on its own. The goal: after a click, stop waiting as soon as the result is visible. It took six feedback files.
+This job was part of a program I'm building that clicks through other apps on its own. After each click, it should stop waiting as soon as the result is visible. Getting there took six feedback files.
 
 | Round | What the worker brought | What the check found |
 |---|---|---|
@@ -284,13 +284,13 @@ This job was part of a program I'm building that clicks through other apps on it
 | 6 | Fixes | It reopened the live session for every picture, never clicked moving targets, and the live test used the wrong planner |
 | After 6 | 162 tests passing | Accepted, setting left off until it is measured with the real model |
 
-Two things to notice. The tests passed in round 1, and accepting it then could have made the program act on the old page and click twice. And the honest answer after six rounds was "accepted, not yet proven", which is what the plan says.
+Two things to notice. Tests passed in round 1, but accepting it then could have caused the program to act on the old page and click twice. After six rounds, the honest answer was "accepted, not yet proven", which matches the plan.
 
 ## Keeping it running
 
 ### Tabs
 
-Every worker is a tab in the coordinator's tmux session, running its normal interactive interface. Nothing runs hidden. I can open any tab from a laptop or phone, and the connection uses `mosh`, so changing networks doesn't end the session.
+Each worker runs in its own tab within the coordinator's tmux session using its standard interactive interface. Nothing is hidden. I can access any tab from a laptop or phone. Since the connection uses `mosh`, the session stays active when I change networks.
 
 ```bash
 # open a worker as a tab and give it a job
@@ -305,10 +305,10 @@ tmux capture-pane -p -t worker-a-waits | tail -30
 
 | Script | What it does |
 |---|---|
-| [`watch.sh`](scripts/watch.sh) | Prints one line when a report is finished, a tab goes idle, or an agent is waiting for an answer. The coordinator listens to it, so it doesn't spend tokens looking |
-| [`queue.sh`](scripts/queue.sh) | One list of jobs per GPU. When the active tab goes idle, the next one is told to go on |
-| [`watchdog.sh`](scripts/watchdog.sh) | Nudges the coordinator if it is idle and the status file is over 40 minutes old. Never types into a dialog or a running turn |
-| [`notify.sh`](scripts/notify.sh) | One line to my phone when the coordinator stops or needs an answer. Workers stay silent |
+| [`watch.sh`](scripts/watch.sh) | Prints one line when a report finishes, a tab goes idle, or an agent waits for an answer. The coordinator listens to this to avoid spending tokens checking |
+| [`queue.sh`](scripts/queue.sh) | Manages one list of jobs per GPU and tells the next one to start when the active tab goes idle |
+| [`watchdog.sh`](scripts/watchdog.sh) | Nudges the coordinator if it's idle and the status file is over 40 minutes old. It doesn't type into dialogs or running turns |
+| [`notify.sh`](scripts/notify.sh) | Sends one line to my phone when the coordinator stops or needs an answer. Workers don't send notifications |
 
 [`swarm`](scripts/swarm) lists the sessions or attaches to one.
 
@@ -323,19 +323,19 @@ tmux capture-pane -p -t worker-a-waits | tail -30
 | 8 | 196 | about 25 |
 | 16 | 212 | about 13 |
 
-More sessions on one GPU mostly split the same speed. It still helps when workers spend their time waiting for builds and tests. It doesn't when they all write at once. With long contexts it can get worse, because the sessions push each other out of the prompt cache and everything is read again. In the research run, that is why `queue.sh` kept one active session per GPU.
+Running more sessions on one GPU mostly just splits the speed. It still helps when workers are waiting for tests and builds, but not when they're all writing. Long contexts make this worse since sessions push each other out of the prompt cache and force a reread. That's why `queue.sh` kept one active session per GPU in the research run.
 
 ### Context size
 
-Long contexts cost twice. Models get worse, and after a model swap the whole context has to be read again: with sessions near 900,000 tokens that took about 36 minutes. So workers write their state file and start fresh, and always do so before a model is unloaded.
+Long contexts cost you in two ways. Models perform worse, and if you swap models, the whole context has to be read again. I had sessions near 900,000 tokens that took about 36 minutes. Because of this, workers write their state file and start fresh, and always do so before a model is unloaded.
 
 ### Pausing
 
-To pause a run, each worker writes its state, and the coordinator writes a resume file: what each worker does next, what is accepted, what is uncommitted and where. Resuming is a new session per worker and one line each.
+To pause a run, every worker writes its state and the coordinator creates a resume file. This file tracks what each worker does next, what's accepted, and what's uncommitted and where. Resuming starts a new session per worker with one line each.
 
 ## Why it works
 
-These are my explanations from watching the runs. I have not run a controlled comparison against a single agent with the same budget, so treat them as reasons with examples, not as proof.
+These are my explanations based on watching the runs. I haven't run a controlled comparison against a single agent with the same budget, so treat these as examples rather than proof.
 
 | Reason | What I saw |
 |---|---|
@@ -348,7 +348,7 @@ These are my explanations from watching the runs. I have not run a controlled co
 | **State is on disk** | Runs survived pauses, reboots, model swaps and compacted conversations |
 | **Lessons add up** | Each failure becomes a line in the shared rules |
 
-The first one has the clearest evidence, in the hidden tests above. If you copy one part only, copy that one: a second agent that reads the code and writes tests the first has not seen.
+The first point has the clearest evidence in the hidden tests above. If you only copy one part, use that: a second agent that reads the code and writes tests the first has not seen.
 
 ## What goes wrong
 
@@ -378,7 +378,7 @@ The first one has the clearest evidence, in the hidden tests above. If you copy 
 | Feedback files | not used in this form | 91 |
 | Words in briefs, feedback, reports | not counted | 22,000 / 37,000 / 162,000 |
 
-The build run was still going when I counted.
+I counted while the build run was still going.
 
 ![Feedback files per job in the build run. Drawing 18, control names 10, waits 6, connecting the parts 6, rules 4, references 4, captions 4, first build 4.](figures/rounds.svg)
 
@@ -395,33 +395,33 @@ The eight jobs with the most feedback files:
 | Captions | 4 |
 | First build | 4 |
 
-Drawing is judged by looking at a picture, and it needed the most rounds. Many jobs needed only one.
+Drawing needed the most rounds since it's judged by looking at a picture. Many jobs only needed one.
 
 ## When not to use it
 
 - **Small tasks.** If one agent can finish it in one sitting, the briefs cost more than the work.
-- **Work that can't be split.** If every job touches the same file, workers wait for each other.
-- **Work you can't check.** Without a test, a source or something to look at, more agents produce more unchecked text.
-- **Goals you haven't decided.** A swarm goes quickly in the wrong direction. Use it for research first, and decide after.
-- **Private material.** Decide first which models may see it. Local models only is an option, and the rules file has to say so.
+- **Work that can't be split.** Workers wait for each other if every job touches the same file.
+- **Work you can't check.** More agents just produce more unchecked text if there isn't a test, a source, or something to look at.
+- **Goals you haven't decided.** A swarm moves quickly in the wrong direction. Use it for research first and decide after.
+- **Private material.** You have to decide which models can see it. Local models only is an option, but the rules file must say so.
 
-It also takes attention. The coordinator handles the detail, but I still change direction, try the result, and notice when the thing delivered isn't the thing I asked for.
+It takes attention. The coordinator handles the detail, but I still change direction, test the result, and notice when the delivery isn't what I asked for.
 
 ## Build your own
 
-Start with two agents, not ten.
+Start with two agents instead of ten.
 
-1. **One worker, one checker.** Use two terminal tabs. Write a [brief](templates/BRIEF.md) for the first. Give its report and the code to the second with the [check template](templates/CHECK.md).
-2. **Add hidden tests.** Have the checker write cases the worker hasn't seen.
-3. **Add shared rules.** Start [`COMMON.md`](templates/COMMON.md) short. Add a line each time something goes wrong.
-4. **Add a coordinator.** Give the checker the [playbook](templates/COORDINATOR.md) and a [run file](templates/RUN.md), and let it write the briefs.
+1. **One worker, one checker.** Use two terminal tabs. Write a [brief](templates/BRIEF.md) for the first. Give its report and the code to the second using the [check template](templates/CHECK.md).
+2. **Add hidden tests.** The checker should write cases the worker hasn't seen.
+3. **Add shared rules.** Keep [`COMMON.md`](templates/COMMON.md) short and add a line whenever something goes wrong.
+4. **Add a coordinator.** Give the checker the [playbook](templates/COORDINATOR.md) and a [run file](templates/RUN.md) so it can write the briefs.
 5. **Add workers**, each in its own worktree:
 
    ```bash
    git worktree add ../project-wt/worker-b -b wt/worker-b
    ```
 
-6. **Add the scripts** when you want to leave it alone:
+6. **Add the scripts** if you want to leave it alone:
 
    ```bash
    export SWARM_SESSION=myrun SWARM_DIR=~/work/myrun
@@ -430,11 +430,11 @@ Start with two agents, not ten.
    scripts/watchdog.sh    # nudges a stalled coordinator
    ```
 
-7. **Add a reviewer from another family**, for finished work.
+7. **Add a reviewer from another family** for finished work.
 
-It doesn't need local models. Any terminal agent that can read a file and run a command can be a worker. Local ones make it cheap to check everything twice.
+You don't need local models. Any terminal agent that can read a file and run a command works as a worker, though local ones make it cheaper to check everything twice.
 
-The scripts recognise a busy or waiting agent by words on its screen. Those words differ between tools and versions, so set `SWARM_BUSY` and `SWARM_ASKING` for yours. Look at the top of each script.
+The scripts identify if an agent is busy or waiting based on words on the screen. Since these words vary by tool and version, set `SWARM_BUSY` and `SWARM_ASKING` for yours. Check the top of each script.
 
 ## Words used here
 
