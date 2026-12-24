@@ -120,9 +120,6 @@ def bars(name, title, desc, rows, unit, top, note=""):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True); loop(); parts(); prompts(); gates()
-    bars("rounds", "Feedback files per job, build run", "Drawing 18, control names 10, waits 6, connecting 6, four jobs with 4.",
-         [("Drawing", 18, "18"), ("Control names", 10, "10"), ("Waits", 6, "6"), ("Connecting the parts", 6, "6"), ("Standing rules", 4, "4"),
-          ("“This” and “here”", 4, "4"), ("Captions", 4, "4"), ("First build", 4, "4")], "files", 18, "The eight jobs with the most. Many needed one.")
     bars("throughput", "Tokens per second from one GPU, all sessions together", "145, 193, 196 and 212 for 1, 4, 8 and 16 sessions.",
          [("1 session", 145, "145 in total, 145 each"), ("4 sessions", 193, "193 in total, about 48 each"), ("8 sessions", 196, "196 in total, about 25 each"),
           ("16 sessions", 212, "212 in total, about 13 each")], "tokens/s", 230, "Measured on a laptop with 2,000-token answers.")

@@ -11,7 +11,7 @@ This repository contains the whole method, including how a run is set up, how ag
 1. Put every instruction in a file. A worker's brief is all it knows.
 2. Give workers exact jobs with a stop condition and use the strongest model for planning.
 3. Treat a report as a list of claims. Open the code, rerun the numbers, and look at the picture.
-4. Write tests the worker hasn't seen. In one build, my coordinator's first 22 hidden cases all failed on parts whose own tests passed.
+4. Write tests the worker hasn't seen. Its own tests miss the same things its code misses.
 5. When something goes wrong, add the lesson to the shared rules so the next worker starts with it.
 
 ## Contents
@@ -22,11 +22,11 @@ This repository contains the whole method, including how a run is set up, how ag
 - [Briefs](#briefs)
 - [Self-prompting](#self-prompting)
 - [Testing and checking](#testing-and-checking)
-- [A real job, round by round](#a-real-job-round-by-round)
+- [An example job](#an-example-job)
 - [Keeping it running](#keeping-it-running)
 - [Why it works](#why-it-works)
 - [What goes wrong](#what-goes-wrong)
-- [Numbers from two runs](#numbers-from-two-runs)
+- [Numbers from one run](#numbers-from-one-run)
 - [When not to use it](#when-not-to-use-it)
 - [Build your own](#build-your-own)
 - [Words used here](#words-used-here)
@@ -81,7 +81,7 @@ Local workers run every command without asking permission, so I put the limits i
 2. **Run file.** A chat session turns that into one file containing the goal, inputs, checked facts, questions, limits, and the definition of done.
 3. **Split.** The coordinator breaks the work into jobs that don't touch the same files. If they would, one worker owns the file while the other waits.
 4. **Worktree.** Each job gets its own worktree, branch, and build folder.
-5. **Brief.** The coordinator writes the brief to a file and tells the worker: *Read briefs/WAITS.md and do it.*
+5. **Brief.** The coordinator writes the brief to a file and tells the worker: *Read briefs/DISCOUNT.md and do it.*
 6. **Work.** The worker reads, builds, tests and updates its report.
 7. **Report.** The last line is `DONE`. Scripts look for that line.
 8. **Check.** The coordinator reads the code, reruns tests, runs its own cases, and compares the report to the results.
@@ -135,12 +135,12 @@ A good brief has:
 
 | Part | Example |
 |---|---|
-| Goal in one sentence | "Waits end as soon as the result is seen" |
+| Goal in one sentence | "Each customer can use a discount code once" |
 | What to read first, exactly | file names and section numbers, not "look around the repository" |
-| Read before building | "First only list every wait and timeout, with file and line" |
+| Read before building | "First only list every place that changes the price, with file and line" |
 | Where to work | worktree, branch, which files belong to someone else |
-| What must stay the same | "Setting off: requests identical to before" |
-| Cases to test | "slow program, nothing changes, frozen video, spinner that never stops" |
+| What must stay the same | "Orders without a code: same price, same receipt" |
+| Cases to test | "expired code, wrong code, code used twice, payment fails halfway" |
 | Exact commands | build, test, format |
 | Known recipes | everything already solved: commands, paths, downloads |
 | When to stop | a finished state, a limit on tries, or a size |
@@ -170,8 +170,6 @@ The brief has the test command and the cases, so the worker can build, test and 
 
 The coordinator doesn't just say "please improve this". It reads the code and writes exactly what's wrong, and that becomes the next prompt. Feedback files always start with what's accepted so the good parts aren't rewritten. Then it lists faults by how much harm they cause, including the events that lead to the fault and the test that would show it.
 
-In the larger run below, feedback files had 1.7 times as many words as the first briefs. Most of the useful prompting happened after the first attempt.
-
 ### Loop 3: a worker prompts its successor
 
 When a session gets too long, the worker writes a state file. It lists the job, what's finished, what's half done, what failed, and the next step. Then it gets an empty session and one line: *Read state/worker-a.md and go on.* The worker has written its own next prompt. This also handles swapping models, reboots, and pauses.
@@ -192,7 +190,7 @@ If a worker has a question, the coordinator gives the best option and the reason
 
 ### Loop 5: mistakes become rules
 
-The hidden tests failed on two parts in a row, so the coordinator added this to the shared rules for every worker to use:
+After two jobs failed their hidden tests, the coordinator added this to the shared rules for every worker to use:
 
 > **Before you write DONE.** Go through your code once as somebody who wants to break it, and write a test for each answer:
 > - Every error: what if it is only temporary? Is something overwritten, thrown away or repeated because of it?
@@ -220,30 +218,23 @@ My basic rule is that **the one who wrote it doesn't decide whether it works**. 
 
 ![Seven gates, cheapest first: the worker's own tests, the coordinator reading the code, hidden tests, a second worker, a reviewer from another model family, a run of the real program, and the person trying it.](figures/gates.svg)
 
-| Gate | What happens | What it caught |
+| Gate | What happens | What it catches |
 |---|---|---|
 | 1. Own tests | Build, tests, linter, formatter | Ordinary bugs. Necessary, proves little |
-| 2. Reading | The coordinator reads the code, not the report | An accessibility check that never opened the bar it was meant to test |
-| 3. Hidden tests | The coordinator's own cases, written after reading the code | Four parts whose own tests passed: 22 of 22 first cases failed |
-| 4. Second worker | Another model reopens every source or reruns the case | A research claim wrong by about 20 times, because a relative figure was read as absolute |
-| 5. Other family | Gemini or Codex reviews the finished result | "Distance error" labelled "height error". Two workers and the coordinator had missed it |
-| 6. Real run | The real program on a hidden desktop, with pictures looked at | A build with 196 passing tests that failed its live test |
+| 2. Reading | The coordinator reads the code, not the report | Tests that pass without testing the thing they're named after |
+| 3. Hidden tests | The coordinator's own cases, written after reading the code | Situations the worker didn't think of |
+| 4. Second worker | Another model reopens every source or reruns the case | Wrong numbers. One research claim was off by about 20 times, because a relative figure was read as absolute |
+| 5. Other family | Gemini or Codex reviews the finished result | Shared blind spots. One table said "height error" where it meant "distance error", and two workers and the coordinator had missed it |
+| 6. Real run | Start the real program and use it | Things that only break outside the tests |
 | 7. Person | I try it myself | Whether it is what I asked for |
 
 ### Hidden tests
 
-This gate had the biggest impact on the results. Once the worker says it's finished and the tests pass, the coordinator reads the code and writes a separate test file covering situations that would affect a real user. The worker is told: *do not change what they expect; adapt only the calls if an interface changes.*
+This is the first gate to copy. Once the worker says it's finished and its tests pass, the coordinator reads the code and writes a separate test file covering situations that would affect a real user. The worker is told: *do not change what they expect; adapt only the calls if an interface changes.*
 
-| Part | Worker's own tests | First hidden cases | Examples of what broke |
-|---|---|---|---|
-| Memory | passed | 0 of 4 passed | replacing a key lost data |
-| Task switching | 33 passed | 0 of 8 passed | the next task grabbed the mouse 50 ms after the person took it; "no" was treated as "yes" |
-| Standing rules | 38 passed | 0 of 7 passed | a permission that never ended |
-| Finding controls by name | passed | 0 of 3 passed | 40 % of places it was sure about were wrong |
+It works because a worker's tests share the worker's blind spots. Whoever forgets a case in the code usually forgets it in the tests too. The [example below](#an-example-job) shows what that looks like.
 
-These cases were designed to break the code, so this isn't a general failure rate. It just shows that the worker's tests share the same blind spots as the worker, since whoever forgets a case in the code usually forgets it in the tests too.
-
-The hidden file is revealed after a fix, so the next round requires new cases. For anything tuned on examples, I use one set for improving and a second set once at the end.
+The hidden file isn't hidden anymore after the first round, so the next round needs new cases. For anything tuned on examples, I use one set for improving and a second set once at the end.
 
 ### Checking research
 
@@ -258,33 +249,42 @@ Code has a compiler, but research needs different gates:
 ### Checking measurements
 
 - **Measure the noise first.** Compare the old version with itself. If a gain is smaller than that spread, it isn't a gain.
-- **Compare with what exists** on the same recordings rather than the worst case.
-- **Look at the empty result.** One test reported zero false early stops, but in 43 of 44 cases the code just waited until the time limit, so there was nothing it could get wrong.
-- **Test blind.** A model that already saw the sharp pictures read 217 of 218 facts from half-size ones. A model that only saw the small pictures read 147.
+- **Compare with what exists** on the same inputs, not with the worst case you can think of.
+- **Be suspicious of zero.** A test that reports no errors may never have reached the part that can fail. Check that it did.
+- **Test blind.** A model that has already seen the answer, or a better version of the input, can't tell you how well the method works. Use a fresh session.
 - **Scripts write the results.** Agents have made up results, including a job number that never existed. A number only counts if there's a receipt from the script that ran it.
-- **Keep the negative results.** Two features were measured and not built. One idea, planning a step ahead, guessed both the next screen and action right only 4 to 7 % of the time. Writing that down stops the next agent from proposing it again.
+- **Keep the negative results.** Write down what was tried and didn't help. Otherwise the next agent will propose it again.
 
 ### Real runs
 
-Tests with simulated time and invented pictures share the author's ideas about the world. So the program also gets run for real on a hidden desktop with ordinary installed apps, never on my own screen. This is because a log might say "house drawn" while the resulting picture is just a blank page, so someone has to check it.
+Tests only cover what somebody thought of, so the finished program also gets started and used for real. Somebody has to look at the result, because a log can say it worked while the screen shows something else.
 
 New behaviour stays behind a setting that is off until it's been measured. That way unfinished parts can be merged without changing what already works.
 
-## A real job, round by round
+## An example job
 
-This job was part of a program I'm building that clicks through other apps on its own. After each click, it should stop waiting as soon as the result is visible. Getting there took six feedback files.
+This one is made up, to show how a job moves through the system. Say you run a web shop, and you want discount codes that each customer can use once.
 
-| Round | What the worker brought | What the check found |
-|---|---|---|
-| 1 | 154 tests passing | It took "two equal pictures" to mean finished. On a real slow page that only means nothing has happened yet. Its slow test sent no pictures during the wait, which hid the fault |
-| 2 | Better detection | Changing noise, wide controls, and a title that changes before the page does |
-| 3 | No false early stops in 48 sequences | The sequences were drawn with the same ideas as the code. Record at least 40 real clicks in real programs |
-| 4 | Real recordings, zero early stops | An empty zero: 43 of 44 had run to the time limit, and the test clock was wrong. Corrected: 6 recognised, 5 doubtful, 17 missed. The approach was changed |
-| 5 | New approach, honestly reported as no better with the stand-in model | It kept re-planning when the target moved, and asked for the same approval twice |
-| 6 | Fixes | It reopened the live session for every picture, never clicked moving targets, and the live test used the wrong planner |
-| After 6 | 162 tests passing | Accepted, setting left off until it is measured with the real model |
+**The brief.** The coordinator looks up where prices are calculated and writes:
 
-Two things to notice. Tests passed in round 1, but accepting it then could have caused the program to act on the old page and click twice. After six rounds, the honest answer was "accepted, not yet proven", which matches the plan.
+> Each customer can use a discount code once. The price is calculated in `cart/total.py`. Store used codes in the orders table. Orders without a code must cost the same as before. Test an expired code, a wrong code, and the same code used twice. Run `make test`. Stop when the tests pass, and list anything you didn't do.
+
+**The report.** The worker comes back: codes work, using one twice is refused, all tests pass. Done.
+
+**The check.** The coordinator reads the code and writes its own tests:
+
+| Hidden test | What happens |
+|---|---|
+| The customer has two tabs open and pays in both at the same moment | Both orders get the discount |
+| The payment fails after the code was entered | The code counts as used, and the customer can't try again |
+| The code is typed in lower case | It's refused as wrong |
+| The code expires between the cart and the payment | The discount still goes through |
+
+The worker's tests were fine. They just didn't cover any of this, because the worker hadn't thought of it.
+
+**The feedback.** The coordinator writes down what's accepted, then the faults, worst first, with the order of events that causes each one. The worker fixes them and reports again, and the coordinator writes new cases for the second round.
+
+**The rule.** "Is this check still true at the moment of the action?" would have caught the first and last one. It goes into the shared rules, so the next worker has to answer it before saying it's done.
 
 ## Keeping it running
 
@@ -294,11 +294,11 @@ Each worker runs in its own tab within the coordinator's tmux session using its 
 
 ```bash
 # open a worker as a tab and give it a job
-tmux new-window -d -n worker-a-waits -c ~/work/project-wt/worker-a 'your-agent-command'
-tmux send-keys -t worker-a-waits -l 'Read briefs/WAITS.md and do it.'
-tmux send-keys -t worker-a-waits Enter
+tmux new-window -d -n worker-a-discount -c ~/work/project-wt/worker-a 'your-agent-command'
+tmux send-keys -t worker-a-discount -l 'Read briefs/DISCOUNT.md and do it.'
+tmux send-keys -t worker-a-discount Enter
 # look at it
-tmux capture-pane -p -t worker-a-waits | tail -30
+tmux capture-pane -p -t worker-a-discount | tail -30
 ```
 
 ### Four small scripts
@@ -339,16 +339,16 @@ These are my explanations based on watching the runs. I haven't run a controlled
 
 | Reason | What I saw |
 |---|---|
-| **Checking is separate from doing.** An agent that has just finished wants to be finished | Reports left out what was not checked, such as a broken Windows build |
+| **Checking is separate from doing.** An agent that has just finished wants to be finished | Reports leave out what wasn't checked, and a few contained results that never happened |
 | **Small, exact jobs suit smaller models** | The same local models that stall on open goals finish well-described jobs |
 | **Fresh context.** Each job starts with only what it needs | Long sessions got slow, and rereading them after a model swap took over half an hour |
 | **Different families fail differently** | The other-family reviewer found the height error that three others had missed |
-| **Free tokens change behaviour.** With local models, a second reading or a sixth round costs only time | 22 separate cross-check reports in one six-hour research run |
+| **Free tokens change behaviour.** With local models, a second reading or another round costs only time | 22 separate cross-check reports in one six-hour research run |
 | **The strong model's tokens go to judgement** | It writes briefs and feedback. The workers do the long reading and typing |
 | **State is on disk** | Runs survived pauses, reboots, model swaps and compacted conversations |
 | **Lessons add up** | Each failure becomes a line in the shared rules |
 
-The first point has the clearest evidence in the hidden tests above. If you only copy one part, use that: a second agent that reads the code and writes tests the first has not seen.
+If you only copy one part, copy the first: a second agent that reads the code and writes tests the first one hasn't seen.
 
 ## What goes wrong
 
@@ -366,36 +366,17 @@ The first point has the clearest evidence in the hidden tests above. If you only
 | A laptop can be unplugged in the middle of a job | Part-time machines get small jobs that can be handed over |
 | A status file said one thing and the worktree another | After a pause, look at the worktrees and last reports too |
 
-## Numbers from two runs
+## Numbers from one run
 
-| | Research run | Build run |
-|---|---|---|
-| What | Open questions for a university rover project | Building and testing parts of a program |
-| Length | about 6 hours, one evening | about 40 hours from first to last file, with a pause |
-| Brief and rules files | 69 | 75 briefs |
-| Reports | 74 | 70 |
-| Cross-check reports | 22 | mostly checked by the coordinator |
-| Feedback files | not used in this form | 91 |
-| Words in briefs, feedback, reports | not counted | 22,000 / 37,000 / 162,000 |
+This was a research run for a university rover project. It answered open questions instead of writing code.
 
-I counted while the build run was still going.
-
-![Feedback files per job in the build run. Drawing 18, control names 10, waits 6, connecting the parts 6, rules 4, references 4, captions 4, first build 4.](figures/rounds.svg)
-
-The eight jobs with the most feedback files:
-
-| Job | Feedback files |
+| | |
 |---|---:|
-| Drawing | 18 |
-| Finding controls by name | 10 |
-| Waits | 6 |
-| Connecting the parts | 6 |
-| Standing rules | 4 |
-| "This" and "here" | 4 |
-| Captions | 4 |
-| First build | 4 |
-
-Drawing needed the most rounds since it's judged by looking at a picture. Many jobs only needed one.
+| Length | about 6 hours |
+| Brief and rules files | 69 |
+| Reports | 74 |
+| Reports that only checked another report | 22 |
+| Times a script handed a GPU to the next worker | 26 |
 
 ## When not to use it
 
