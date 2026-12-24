@@ -230,9 +230,9 @@ My basic rule is that **the one who wrote it doesn't decide whether it works**. 
 
 ### Hidden tests
 
-This is the first gate to copy. Once the worker says it's finished and its tests pass, the coordinator reads the code and writes a separate test file covering situations that would affect a real user. The worker is told: *do not change what they expect; adapt only the calls if an interface changes.*
+This is the first gate to copy. After the worker finishes and its tests pass, the coordinator reads the code and writes a separate test file for situations that affect real users. The worker is told: *do not change what they expect; adapt only the calls if an interface changes.*
 
-It works because a worker's tests share the worker's blind spots. Whoever forgets a case in the code usually forgets it in the tests too. The [example below](#an-example-job) shows what that looks like.
+This works because a worker's tests share its blind spots. Whoever forgets a case in the code usually forgets it in the tests. The [example below](#an-example-job) shows how this looks.
 
 The hidden file isn't hidden anymore after the first round, so the next round needs new cases. For anything tuned on examples, I use one set for improving and a second set once at the end.
 
@@ -249,27 +249,27 @@ Code has a compiler, but research needs different gates:
 ### Checking measurements
 
 - **Measure the noise first.** Compare the old version with itself. If a gain is smaller than that spread, it isn't a gain.
-- **Compare with what exists** on the same inputs, not with the worst case you can think of.
-- **Be suspicious of zero.** A test that reports no errors may never have reached the part that can fail. Check that it did.
-- **Test blind.** A model that has already seen the answer, or a better version of the input, can't tell you how well the method works. Use a fresh session.
+- **Compare with what exists** on the same inputs instead of with the worst case you can think of.
+- **Be suspicious of zero.** A test reporting no errors may not have reached the part that can fail, so check that it did.
+- **Test blind.** Use a fresh session because a model that has seen the answer or a better version of the input can't tell you how well the method works.
 - **Scripts write the results.** Agents have made up results, including a job number that never existed. A number only counts if there's a receipt from the script that ran it.
-- **Keep the negative results.** Write down what was tried and didn't help. Otherwise the next agent will propose it again.
+- **Keep the negative results.** Write down what was tried and didn't help so the next agent doesn't propose it again.
 
 ### Real runs
 
-Tests only cover what somebody thought of, so the finished program also gets started and used for real. Somebody has to look at the result, because a log can say it worked while the screen shows something else.
+Tests only cover what someone thought of, so the finished program also gets started and used for real. Somebody has to look at the result, since a log might say it worked when the screen shows something different.
 
-New behaviour stays behind a setting that is off until it's been measured. That way unfinished parts can be merged without changing what already works.
+New behaviour stays behind a setting that's off until it's been measured. That way unfinished parts can be merged without changing what already works.
 
 ## An example job
 
-This one is made up, to show how a job moves through the system. Say you run a web shop, and you want discount codes that each customer can use once.
+This is a made-up example to show how a job moves through the system. Imagine you run a web shop and want discount codes that each customer can use once.
 
-**The brief.** The coordinator looks up where prices are calculated and writes:
+**The brief.** The coordinator finds where prices are calculated and writes:
 
 > Each customer can use a discount code once. The price is calculated in `cart/total.py`. Store used codes in the orders table. Orders without a code must cost the same as before. Test an expired code, a wrong code, and the same code used twice. Run `make test`. Stop when the tests pass, and list anything you didn't do.
 
-**The report.** The worker comes back: codes work, using one twice is refused, all tests pass. Done.
+**The report.** The worker reports that codes work, using one twice is refused, and all tests pass.
 
 **The check.** The coordinator reads the code and writes its own tests:
 
@@ -280,11 +280,11 @@ This one is made up, to show how a job moves through the system. Say you run a w
 | The code is typed in lower case | It's refused as wrong |
 | The code expires between the cart and the payment | The discount still goes through |
 
-The worker's tests were fine. They just didn't cover any of this, because the worker hadn't thought of it.
+The worker's tests were fine, but they didn't cover these cases because the worker hadn't thought of them.
 
-**The feedback.** The coordinator writes down what's accepted, then the faults, worst first, with the order of events that causes each one. The worker fixes them and reports again, and the coordinator writes new cases for the second round.
+**The feedback.** The coordinator lists what's accepted and then the faults, starting with the worst, including the order of events for each. The worker fixes them and reports back, then the coordinator writes new cases for the second round.
 
-**The rule.** "Is this check still true at the moment of the action?" would have caught the first and last one. It goes into the shared rules, so the next worker has to answer it before saying it's done.
+**The rule.** Asking "Is this check still true at the moment of the action?" would have caught the first and last issues. This goes into the shared rules so the next worker has to answer it before finishing.
 
 ## Keeping it running
 
